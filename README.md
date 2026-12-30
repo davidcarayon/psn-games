@@ -39,3 +39,18 @@ quarto render profil-joueur.qmd
 - `R/preparer.R` : fusion PS4/PS5, familles de jeu (règles `REGLES`), rapprochement des trophées, heures par année ;
 - `R/suggestions.R` : jeux à reprendre, à rattraper et sorties 2027 (à tenir à jour à la main) ;
 - `theme.scss` : apparence.
+
+## Publication sur GitHub Pages
+
+Le rendu se fait sur le poste (les données restent hors de git) et seul le site généré est poussé sur la branche `gh-pages`.
+
+```bash
+./publier.sh                      # aperçu : rendu local, rien n'est poussé
+./publier.sh --oui                # rendu et publication
+./publier.sh --rafraichir --oui   # relit d'abord le PSN (jeton NPSSO valide)
+```
+
+Une seule fois, après la première publication : sur GitHub, *Settings → Pages → Deploy from a branch*,
+branche `gh-pages`, dossier `/ (root)`. Le site est ensuite à l'adresse <https://davidcarayon.github.io/psn-games/>.
+
+La page est publique : elle contient la bibliothèque complète, les temps de jeu et les dates de première et dernière session.
