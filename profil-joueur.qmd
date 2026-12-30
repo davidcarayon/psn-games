@@ -1,0 +1,404 @@
+---
+title: "Profil de joueur · David"
+format:
+  dashboard:
+    theme: [cosmo, theme.scss]
+    orientation: rows
+    scrolling: true
+    nav-buttons:
+      - icon: playstation
+        href: https://library.playstation.com/recently-played
+lang: fr
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| include: false
+# Tableau de bord du profil de joueur : lit psn-brut.json (./psn_games.py --json psn-brut.json).
+# Rendu : quarto render profil-joueur.qmd
+suppressPackageStartupMessages({ library(dplyr); library(tidyr); library(plotly); library(DT); library(htmltools); library(stringr); library(lubridate) })
+source("R/preparer.R")
+source("R/suggestions.R")
+
+# Couleurs : une par famille, toujours dans le même ordre (palette catégorielle validée)
+COULEURS <- setNames(c("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"), FAMILLES)
+ENCRE <- "#191919"; ENCRE2 <- "#666666"; GRILLE <- "#e6e8ee"
+
+mise_en_page <- function(p, ..., legende = list()) {
+  p |>
+    layout(font = list(family = "Source Sans 3, sans-serif", color = ENCRE, size = 13),
+           paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)",
+           hoverlabel = list(bgcolor = "#ffffff", bordercolor = GRILLE, font = list(color = ENCRE)),
+           margin = list(l = 10, r = 10, t = 10, b = 10),
+           legend = modifyList(list(orientation = "h", x = 0, y = 1.02, yanchor = "bottom",
+                                    font = list(color = ENCRE2), traceorder = "normal"), legende), ...) |>
+    config(displayModeBar = FALSE, locale = "fr")
+}
+axe <- function(titre = "", ...) list(title = list(text = titre), automargin = TRUE, gridcolor = GRILLE, zeroline = FALSE,
+                                        tickfont = list(color = ENCRE2), ...)
+fr <- function(x, d = 0) format(round(x, d), big.mark = "\u202f", decimal.mark = ",", nsmall = d)
+etoiles <- function(n) paste0(strrep("★", n), strrep("☆", 5 - n))
+
+total_h   <- sum(jeux$heures)
+part_jrpg <- sum(jeux$heures[jeux$famille == "JRPG"]) / total_h
+jeux_10h  <- filter(jeux, heures >= 10)
+session_med <- median(jeux_10h$min_session)
+top10_part <- sum(head(jeux$heures, 10)) / total_h
+pp <- jeux |> group_by(ps_plus) |> summarise(n = n(), med = median(heures), sup10 = sum(heures >= 10))
+jrpg_recent <- heures_an |> filter(annee >= 2024) |> summarise(p = sum(heures[famille == "JRPG"]) / sum(heures)) |> pull(p)
+soir <- mean(lancements$heure >= 18 & lancements$heure <= 23)
+```
+
+# Vue d'ensemble
+
+## Row {height=18%}
+
+```{r}
+#| content: valuebox
+#| title: "Heures de jeu enregistrées (PS4/PS5)"
+list(icon = "controller", color = "#0b1d3a", value = paste(fr(total_h), "h"))
+```
+
+```{r}
+#| content: valuebox
+#| title: "Jeux lancés · dont ≥ 10 h"
+list(icon = "collection", color = "#257de0", value = paste(nrow(jeux), "·", nrow(jeux_10h)))
+```
+
+```{r}
+#| content: valuebox
+#| title: "Du temps passé sur des JRPG"
+list(icon = "stars", color = "#1757ac", value = paste0(fr(100 * part_jrpg), " %"))
+```
+
+```{r}
+#| content: valuebox
+#| title: "Durée médiane d'une session"
+list(icon = "hourglass-split", color = "#0e3d7e", value = paste(fr(session_med), "min"))
+```
+
+```{r}
+#| content: valuebox
+#| title: "Platines (la trilogie Jak)"
+list(icon = "trophy", color = "#b07800", value = sum(trophees$platine))
+```
+
+## Row {height=48%}
+
+```{r}
+#| title: "Les 15 jeux où tu as passé le plus de temps"
+top <- head(jeux, 15) |> mutate(nom = str_trunc(nom, 38), nom = factor(nom, levels = rev(nom)))
+plot_ly(top, x = ~heures, y = ~nom, color = ~famille, colors = COULEURS, type = "bar", orientation = "h",
+        marker = list(line = list(color = "#ffffff", width = 2)),
+        text = ~paste0(fr(heures), " h"), textposition = "outside", textfont = list(color = ENCRE2, size = 11),
+        hovertemplate = ~paste0("<b>", nom, "</b><br>", fr(heures, 1), " h en ", sessions, " sessions",
+                                "<br>", format(premiere, "%m/%Y"), " → ", format(derniere, "%m/%Y"),
+                                "<br>Trophées : ", coalesce(as.character(progression), "–"), " %<extra></extra>")) |>
+  mise_en_page(xaxis = axe("heures", range = c(0, 105)), yaxis = axe(), bargap = 0.25)
+```
+
+```{r}
+#| title: "Le mur des grands jeux"
+mur <- head(jeux, 12)
+div(class = "mur", lapply(seq_len(nrow(mur)), \(i) tags$figure(
+  tags$img(src = mur$image[i], alt = mur$nom[i]),
+  tags$figcaption(tags$b(paste0(fr(mur$heures[i]), " h")), str_trunc(mur$nom[i], 34)))))
+```
+
+## Row {height=34%}
+
+```{r}
+#| title: "Temps par famille de jeu"
+fam <- jeux |> count(famille, wt = heures, name = "heures") |> mutate(part = heures / sum(heures)) |>
+  arrange(heures) |> mutate(famille = factor(famille, levels = famille))
+plot_ly(fam, x = ~heures, y = ~famille, type = "bar", orientation = "h",
+        marker = list(color = unname(COULEURS[as.character(fam$famille)])),
+        text = ~paste0(fr(heures), " h · ", fr(100 * part), " %"), textposition = "outside",
+        textfont = list(color = ENCRE2, size = 11),
+        hovertemplate = "<b>%{y}</b><br>%{x:.0f} h<extra></extra>") |>
+  mise_en_page(xaxis = axe(range = c(0, 950)), yaxis = axe(), showlegend = FALSE)
+```
+
+::: {.card title="En bref" .analyse}
+- **Un joueur de JRPG avant tout** : `r fr(100*part_jrpg)` % du temps enregistré, et `r fr(100*jrpg_recent)` % depuis 2024. Final Fantasy (`r fr(sum(jeux$heures[jeux$saga %in% "Final Fantasy"]))` h) et Tales of (`r fr(sum(jeux$heures[jeux$saga %in% "Tales of"]))` h) pèsent à eux seuls près de 45 % du total.
+- **Peu de jeux, mais à fond** : `r nrow(jeux_10h)` jeux sur `r nrow(jeux)` dépassent 10 h et totalisent `r fr(100*sum(jeux_10h$heures)/total_h)` % du temps. Les 10 premiers en font `r fr(100*top10_part)` %.
+- **Le PS Plus sert à goûter** : `r pp$n[pp$ps_plus]` jeux lancés via l'abonnement, médiane `r fr(pp$med[pp$ps_plus],1)` h ; seuls `r pp$sup10[pp$ps_plus]` dépassent 10 h (Ys VIII, Ys IX, Scarlet Nexus, Rift Apart). Les jeux achetés : médiane `r fr(pp$med[!pp$ps_plus],1)` h.
+- **Un joueur du soir** : `r fr(100*soir)` % des sessions repérées tombent entre 18 h et minuit.
+:::
+
+# Évolution
+
+## Row {height=45%}
+
+```{r}
+#| title: "Heures par année et par famille (estimation)"
+plot_ly(heures_an, x = ~annee, y = ~heures, color = ~famille, colors = COULEURS, type = "bar",
+        marker = list(line = list(color = "#ffffff", width = 2)),
+        hovertemplate = "<b>%{fullData.name}</b><br>%{x} : %{y:.0f} h<extra></extra>") |>
+  mise_en_page(barmode = "stack", xaxis = axe(dtick = 1), yaxis = axe("heures (estimation)"), bargap = 0.3)
+```
+
+::: {.card title="Trois époques" .analyse}
+#### 2014-2016 · l'arrivée de la PS4
+Noël 2014 : Dragon Age Inquisition et Call of Duty Advanced Warfare le même jour. Les FPS en ligne représentent alors près d'un tiers du temps (CoD, Warframe, Rocket League), à côté d'un gros RPG occidental et de Styx (51 h).
+
+#### 2017-2019 · le retour en enfance
+Les remasters PS2/PS1 : Jak (les trois platinés en cinq semaines), Crash, Spyro, Ratchet. 2018 est la seule année dominée par les plates-formes. FF XII, FF XV et FF X/X-2 entretiennent la flamme JRPG.
+
+#### 2020 → aujourd'hui · tout JRPG
+Tales of Vesperia puis FF VII Remake ouvrent le bal en 2020, suivis de Berseria, Zestiria, Arise, FF XVI, Rebirth, Ys VIII/IX/X, Clair Obscur. Depuis 2024, pratiquement plus rien d'autre (seule parenthèse : 2021, année Spider-Man).
+
+<p class="note">Le PSN ne donne que le total d'heures et les dates de première et de dernière session : les heures sont réparties uniformément entre ces deux dates. Les années à cheval (FF X/X-2 sur 2015-2019, Rocket League sur 2015-2020) sont donc approximatives.</p>
+:::
+
+## Row {height=90%}
+
+```{r}
+#| title: "Chronologie des jeux de 10 h et plus (de la première à la dernière session)"
+chrono <- jeux_10h |> arrange(premiere) |> mutate(nom = str_trunc(nom, 34), nom = factor(nom, levels = rev(unique(nom))))
+p <- plot_ly()
+for (f in levels(droplevels(chrono$famille))) {
+  d <- filter(chrono, famille == f)
+  p <- p |> add_segments(data = d, x = ~as_date(premiere), xend = ~as_date(derniere), y = ~nom, yend = ~nom,
+                         name = f, line = list(color = COULEURS[[f]], width = 6),
+                         hovertemplate = ~paste0("<b>", nom, "</b><br>", format(premiere, "%d/%m/%Y"), " → ",
+                                                 format(derniere, "%d/%m/%Y"), "<br>", fr(heures), " h<extra></extra>")) |>
+    add_markers(data = d, x = ~as_date(premiere), y = ~nom, name = f, showlegend = FALSE,
+                marker = list(color = COULEURS[[f]], size = ~pmin(6 + heures / 5, 22), line = list(color = "#fff", width = 2)),
+                hovertemplate = ~paste0("<b>", nom, "</b><br>", fr(heures), " h, ", sessions, " sessions<extra></extra>"))
+}
+p |> mise_en_page(xaxis = axe(side = "top"), legende = list(y = 1.09, yanchor = "bottom"), margin = list(l = 10, r = 10, t = 30, b = 10), yaxis = axe(tickmode = "linear", dtick = 1, tickfont = list(size = 10, color = ENCRE2)))
+```
+
+
+# Style de jeu
+
+## Row {height=55%}
+
+```{r}
+#| title: "Temps passé et trophées obtenus"
+sc <- jeux |> filter(!is.na(progression), heures >= 1) |>
+  mutate(groupe = case_when(famille == "JRPG" ~ "JRPG", famille == "Plates-formes" ~ "Plates-formes", TRUE ~ "Autres"),
+         groupe = factor(groupe, c("JRPG", "Plates-formes", "Autres")))
+plot_ly(sc, x = ~heures, y = ~progression, color = ~groupe, colors = c("#257de0", "#f47230", "#00b894"),
+        type = "scatter", mode = "markers", marker = list(size = 11, line = list(color = "#fff", width = 2)),
+        hovertemplate = ~paste0("<b>", nom, "</b><br>", fr(heures, 1), " h · ", progression, " % des trophées<extra></extra>")) |>
+  add_annotations(data = filter(sc, nom %in% c("Jak 3", "Spyro Reignited Trilogy", "Ratchet & Clank", "FINAL FANTASY VII REBIRTH",
+                                               "Call of Duty: Advanced Warfare", "Dragon Age : Inquisition")),
+                  x = ~log10(heures), y = ~progression, text = ~str_trunc(nom, 24), showarrow = FALSE, yshift = 13,
+                  font = list(size = 10, color = ENCRE2)) |>
+  mise_en_page(xaxis = axe("heures (échelle log)", type = "log"), yaxis = axe("% des trophées", range = c(-5, 108)))
+```
+
+::: {.card title="Ce que disent les chiffres" .analyse}
+#### Complétionniste… seulement en plates-formes
+Tes trois platines (Jak 1, 2 et 3) et tes meilleurs taux (Ratchet & Clank 98 %, Spyro 3 95 %) sont tous des jeux de plates-formes : des listes de trophées courtes et ludiques. Sur les JRPG, tu vas au bout de l'histoire (60-77 % sur Rebirth, Arise, FF XVI, Ys VIII) sans chasser le post-game.
+
+#### Des sessions longues et régulières
+Médiane de `r fr(session_med)` min par session sur les gros jeux, avec des pointes à 2 h 40 (FF XII) et 2 h 15 (Vesperia). À l'inverse, Rocket League et Call of Duty : 20-35 min, le format « une ou deux parties ».
+
+#### Les marathons
+FF VII Rebirth : 91 h en 12 semaines (~7,6 h/semaine). FF XII : 35 h en 3 semaines. Tales of Berseria : 48 h en 6 semaines. Quand un JRPG t'accroche, il passe avant tout le reste.
+
+#### Ce qui ne prend pas
+Les Souls-like (Demon's Souls 0 %, Lords of the Fallen 2 h), les mondes ouverts « à la Ubisoft » (AC Unity < 1 h, GTA) et les jeux-service (Fortnite, Apex, Overwatch : 1 h chacun). Tu veux une histoire et une fin.
+
+Et ce que les données confirment sans le dire : Kingdom Hearts (14 h, 14 %) et NieR:Automata (2 h) arrêtés tôt, faute d'accrocher au gameplay ; les classiques PS2 non refaits (Sly Raccoon et Jak and Daxter relancés sur PS5 : quelques minutes) ouverts par nostalgie puis vite refermés.
+:::
+
+## Row {height=45%}
+
+```{r}
+#| title: "Durée médiane d'une session par famille (jeux d'au moins 3 h et 5 sessions)"
+ses <- jeux |> filter(heures >= 3, sessions >= 5) |> group_by(famille) |>
+  summarise(min = median(min_session), n = n(), .groups = "drop") |> arrange(min) |>
+  mutate(famille = factor(famille, levels = famille))
+plot_ly(ses, x = ~min, y = ~famille, type = "bar", orientation = "h",
+        marker = list(color = unname(COULEURS[as.character(ses$famille)])),
+        text = ~paste0(fr(min), " min"), textposition = "outside", textfont = list(color = ENCRE2, size = 11),
+        hovertemplate = ~paste0("<b>", famille, "</b><br>", fr(min), " min (", n, " jeux)<extra></extra>")) |>
+  mise_en_page(xaxis = axe("minutes", range = c(0, 1.3 * max(ses$min))), yaxis = axe(), showlegend = FALSE)
+```
+
+```{r}
+#| title: "À quelle heure tu lances un jeu"
+#| padding: 8px
+h <- lancements |> count(heure) |> complete(heure = 0:23, fill = list(n = 0))
+plot_ly(h, x = ~heure, y = ~n, type = "bar", marker = list(color = "#257de0"),
+        hovertemplate = "%{x} h : %{y} sessions<extra></extra>") |>
+  mise_en_page(xaxis = axe("heure (Paris)", dtick = 2), yaxis = axe("sessions"), bargap = 0.2)
+```
+
+```{r}
+#| title: "Trophées par génération de console"
+tg <- trophees |> group_by(Console = generation) |>
+  summarise(`Listes` = n(), `Progression moyenne` = paste0(round(mean(progression)), " %"),
+            `Trophées gagnés` = sum(gagnes), `Or` = sum(or), `Platines` = sum(platine), .groups = "drop") |>
+  arrange(match(Console, c("PS3", "PS4", "PS5")))
+datatable(tg, rownames = FALSE, options = list(dom = "t", ordering = FALSE), class = "compact")
+```
+
+# Sagas & ADN
+
+## Row {height=50%}
+
+```{r}
+#| title: "Tes sagas sur PlayStation"
+sg <- jeux |> filter(!is.na(saga)) |> group_by(saga) |>
+  summarise(jeux = n(), heures = sum(heures), prog = mean(progression, na.rm = TRUE), famille = first(famille), .groups = "drop") |>
+  filter(heures > 1) |> arrange(heures) |> mutate(saga = factor(saga, levels = saga))
+plot_ly(sg, x = ~heures, y = ~saga, type = "bar", orientation = "h",
+        marker = list(color = unname(COULEURS[as.character(sg$famille)])),
+        text = ~paste0(fr(heures), " h · ", jeux, " jeu", if_else(jeux > 1, "x", "")), textposition = "outside",
+        textfont = list(color = ENCRE2, size = 11),
+        hovertemplate = ~paste0("<b>", saga, "</b><br>", fr(heures), " h sur ", jeux, " jeu(x)<br>trophées : ",
+                                fr(prog), " % en moyenne<extra></extra>")) |>
+  mise_en_page(xaxis = axe("heures", range = c(0, 440)), yaxis = axe(), showlegend = FALSE)
+```
+
+::: {.card title="Ce que le PSN ne voit pas" .analyse}
+Ces statistiques ne commencent qu'en 2012 (PS3) et ne comptent le temps qu'à partir de la PS4. Il manque :
+
+- **PC** : *Skyrim* (poncé, ce qui explique sans doute les 5 h seulement sur la version PS4) et les *Age of Mythology* : de la stratégie et de la mythologie.
+- **PS2** : beaucoup de *Final Fantasy*, et l'âge d'or des mascottes : *Spyro*, *Sly*, *Crash*, *Jak & Daxter*, *Ratchet & Clank*. C'est ce qui explique les remasters de 2017-2019 et les platines.
+- **Nintendo** : *tous les Pokémon*, plusieurs *Zelda*, des *Mario*, **Advance Wars** (tactique au tour par tour) et **Tales of Symphonia** sur GameCube, ton entrée dans les Tales of.
+
+#### Ton ADN, en une phrase
+Un amateur d'**aventures longues et racontées** (JRPG d'abord, RPG occidental ensuite), qui garde un faible pour la **plate-forme PlayStation** de son enfance et un goût **jamais exploité sur PlayStation pour la tactique au tour par tour**. Le PSN ne contient quasiment aucun jeu tactique (Worms, Skulls of the Shogun : moins de 5 h) : c'est le grand angle mort à combler.
+
+#### Tes filtres
+```{r}
+#| output: asis
+cat(paste0("- **", exclus$quoi, "** : ", exclus$pourquoi, collapse = "\n"))
+```
+:::
+
+## Row {height=50%}
+
+```{r}
+#| title: "Les sagas en chiffres"
+sg |> arrange(desc(heures)) |>
+  transmute(Saga = as.character(saga), Famille = as.character(famille), Jeux = jeux, Heures = round(heures),
+            `Trophées (moy.)` = paste0(round(prog), " %")) |>
+  datatable(rownames = FALSE, options = list(dom = "t", pageLength = 20, ordering = FALSE), class = "compact")
+```
+
+# À jouer
+
+## Row {height=48%}
+
+::: {.card title="Déjà commencés : à reprendre"}
+```{r}
+div(class = "fiches", lapply(seq_len(nrow(a_reprendre)), \(i) with(a_reprendre[i, ],
+  div(class = paste("fiche", if (note >= 5) "top"),
+      h4(jeu), div(class = "etoiles", etoiles(note)), div(class = "meta", etat), p(pourquoi)))))
+```
+:::
+
+## Row {height=100%}
+
+::: {.card title="Déjà sortis : à rattraper sur PS5"}
+```{r}
+div(class = "fiches", lapply(seq_len(nrow(a_rattraper)), \(i) with(a_rattraper[i, ],
+  div(class = paste("fiche", if (note >= 5) "top"),
+      h4(jeu), div(class = "etoiles", etoiles(note)), div(class = "meta", genre, " · ", sortie), p(pourquoi)))))
+```
+
+<p class="note">★★★★★ = choisi pour toi en priorité (liseré orange). Les notes mesurent l'adéquation à ton profil, pas la qualité absolue du jeu.</p>
+:::
+
+# PS Plus Premium
+
+## Row {height=100%}
+
+::: {.card title="Inclus dans ton abonnement : les jeux du catalogue faits pour toi"}
+```{r}
+div(class = "fiches", lapply(order(-ps_plus$note), \(i) with(ps_plus[i, ],
+  div(class = paste("fiche", if (note >= 5) "top", if (str_detect(quand, "quitte")) "urgent"),
+      h4(jeu), div(class = "etoiles", etoiles(note)),
+      div(class = "meta", genre, " · ", plateforme, " · ", tags$span(class = if (str_detect(quand, "quitte")) "alerte", quand)),
+      p(pourquoi)))))
+```
+
+<p class="note">Au catalogue mais écartés exprès : `r ps_plus_ecartes`. Le Premium ajoute surtout des classiques PS1/PS2/PSP non refaits et des essais de jeux : peu d'intérêt pour toi, le catalogue Extra est le vrai trésor.</p>
+
+<p class="note">Catalogue vérifié le 21/12/2026 sur la liste du Store américain (19/12) et les annonces mensuelles ; le catalogue français peut légèrement différer, et un jeu peut sortir du catalogue avec environ 30 jours de préavis (rubrique « Dernière chance » du Store). Sources :
+[catalogue complet (pingdrop)](https://pingdrop.app/ps-plus-extra-games/) ·
+[décembre 2026 (PlayStation LifeStyle)](https://www.playstationlifestyle.net/2026/12/09/ps-plus-extra-premium-december-2026-games-full-list) ·
+[octobre 2026 (Gematsu)](https://www.gematsu.com/2026/10/playstation-plus-game-catalog-and-classics-catalog-lineup-for-october-2026-announced) ·
+[novembre 2026 (Push Square)](https://www.pushsquare.com/news/2026/11/10-ps-plus-extra-premium-games-for-november-2026-announced) ·
+[août 2026 (GameSpot)](https://www.gamespot.com/articles/playstation-plus-extra-premium-games-for-august-2026-revealed/) ·
+[Spider-Man 2, février 2026 (IBTimes)](https://www.ibtimes.co.uk/sony-playstation-plus-february-update-1778959) ·
+[départs du 19 janvier 2027 (Gaming Route)](https://gamingroute.com/games-leaving-ps-plus-january-2027/)</p>
+:::
+
+# Sorties 2027
+
+## Row {height=45%}
+
+```{r}
+#| title: "Calendrier 2027 de ce qui peut t'intéresser"
+cal <- sorties_2027 |> mutate(date = as_date(date),
+  precision = if_else(date_ok == "fenêtre", "Fenêtre de sortie (position indicative)", "Date annoncée"),
+  jeu_c = factor(jeu, levels = rev(jeu[order(date)])))
+plot_ly(cal, x = ~date, y = ~jeu_c, color = ~precision, colors = c("#257de0", "#f47230"),
+        symbol = ~precision, symbols = c("circle", "diamond-open"),
+        type = "scatter", mode = "markers",
+        size = ~note, sizes = c(8, 22), marker = list(line = list(width = 2), sizemode = "diameter"),
+        hovertemplate = ~paste0("<b>", jeu, "</b><br>", libelle_date, " · ", plateformes, "<br>", genre,
+                                "<br>", etoiles(note), "<extra></extra>")) |>
+  mise_en_page(xaxis = axe(range = as_date(c("2026-12-20", "2028-01-10")), dtick = "M1", tickformat = "%b"),
+               yaxis = axe(tickfont = list(size = 11, color = ENCRE2)))
+```
+
+::: {.card title="Ta feuille de route 2027" .analyse}
+1. **Hiver** (catalogue PS Plus) : *Astro Bot* tout de suite, puis *Marvel's Spider-Man 2* ; *Metaphor* en parallèle tant qu'il te plaît.
+2. **Printemps** : **Final Fantasy VII Revelation**, la fin de la trilogie (annoncée au printemps ; le 8 avril circule). Tes sauvegardes Remake et Rebirth débloquent des bonus.
+3. **Été** : combler l'angle mort tactique, avec *XCOM 2* (inclus au PS Plus) pour tester, puis *Unicorn Overlord* si ça prend.
+4. **Quand la date tombera** : **Tales of the Abyss Reprise**, une vraie refonte, incontournable vu ton parcours Tales of.
+5. **Entre deux** : *Oblivion Remastered* pour le fan de Skyrim, *Ghost of Tsushima* (PS Plus) pour le grand spectacle.
+
+<p class="note">Dates vérifiées le 21/12/2026. Hors annonces des éditeurs, elles viennent de calendriers de sorties et peuvent bouger.</p>
+:::
+
+## Row {height=55%}
+
+::: {.card title="Les sorties 2027 en détail"}
+```{r}
+div(class = "fiches", lapply(order(-sorties_2027$note, sorties_2027$date), \(i) with(sorties_2027[i, ],
+  div(class = paste("fiche", if (note >= 5) "top"),
+      h4(jeu), div(class = "etoiles", etoiles(note)), div(class = "meta", libelle_date, " · ", plateformes),
+      p(tags$em(genre), " — ", pourquoi)))))
+```
+
+<p class="note">Écartés d'après tes goûts : `r sorties_2027_ecartees`.</p>
+
+<p class="note">Sources : 
+[FF VII Revelation (RPG Site)](https://www.rpgsite.net/news/20542-final-fantasy-vii-remake-part-3-revelation-ff7r-part-3) ·
+[Tales of the Abyss Reprise (Bandai Namco)](https://www.bandainamcoent.com/news/tales-of-the-abyss-reprise-coming-in-2027) ·
+[Trails beyond the Horizon II (Gematsu)](https://www.gematsu.com/2026/12/the-legend-of-heroes-trails-beyond-the-horizon-ii-announced-for-ps5-switch-2-and-pc) ·
+[Calendrier JRPG 2027 (playthisjrpg)](https://playthisjrpg.com/releases/2027) ·
+[Jeux PS5 2027 (gamesbyyear)](https://gamesbyyear.info/guides/ps5-games-coming-in-2027/) ·
+[Tactical-RPG 2027 (VGChartz)](https://www.vgchartz.com/article/468661/tactical-rpg-beaten-path-launches-in-2027-for-ps5-xbox-series-switch-and-pc/) ·
+[Pokémon Winds/Waves (TechRadar)](https://www.techradar.com/gaming/pokemon-winds-and-pokemon-waves-officially-announced-for-2027-with-three-new-starter-pokemon-and-its-probably-going-to-be-a-nintendo-switch-2-exclusive)</p>
+:::
+
+# Tous les jeux
+
+## Row {height=95%}
+
+```{r}
+#| title: "Bibliothèque PSN complète (temps de jeu PS4/PS5)"
+jeux |>
+  transmute(` ` = sprintf('<img src="%s" height="42" style="border-radius:6px" loading="lazy">', image),
+            Jeu = nom, Famille = as.character(famille), Plateforme = plateformes,
+            Heures = round(heures, 1), Sessions = sessions, `Min/session` = round(min_session),
+            `Première` = as_date(premiere), `Dernière` = as_date(derniere),
+            `Trophées %` = progression, `PS Plus` = if_else(ps_plus, "oui", "")) |>
+  datatable(escape = FALSE, rownames = FALSE, filter = "top", class = "compact hover",
+            options = list(pageLength = 25, order = list(list(4, "desc")),
+                           language = list(url = "https://cdn.datatables.net/plug-ins/1.13.6/i18n/fr-FR.json")))
+```

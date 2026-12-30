@@ -1,0 +1,51 @@
+/*-- scss:defaults --*/
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Source+Sans+3:wght@400;600&display=swap');
+
+$font-family-sans-serif: "Source Sans 3", system-ui, sans-serif;
+$headings-font-family: "Outfit", sans-serif;
+$primary: #257de0;
+$body-bg: #f4f6fa;
+$body-color: #191919;
+$navbar-bg: #0b1d3a;
+$navbar-fg: #ffffff;
+$link-color: #1b64be;
+
+/*-- scss:rules --*/
+.navbar-title { font-family: "Outfit", sans-serif; letter-spacing: .02em; }
+.card { border: none; border-radius: 10px; box-shadow: 0 1px 3px rgba(11, 29, 58, .08); }
+.card-header { background: transparent; font-family: "Outfit", sans-serif; font-weight: 600; color: #0b1d3a; }
+.bslib-value-box .value-box-value { font-family: "Outfit", sans-serif; }
+
+/* Mur de jaquettes */
+.mur { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.mur figure { margin: 0; position: relative; border-radius: 8px; overflow: hidden; background: #0b1d3a; }
+.mur img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.mur figcaption { position: absolute; inset: auto 0 0 0; padding: 18px 6px 5px; font-size: .74rem; line-height: 1.15;
+  color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, .85)); }
+.mur figcaption b { display: block; font-family: "Outfit", sans-serif; font-size: .95rem; }
+
+/* Fiches de suggestions */
+.fiches { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.fiche { background: #fff; border-radius: 10px; padding: 12px 14px; border-left: 4px solid #257de0;
+  box-shadow: 0 1px 3px rgba(11, 29, 58, .08); }
+.fiche h4 { font-size: 1.02rem; margin: 0 0 2px; }
+.fiche .meta { font-size: .8rem; color: #666; margin-bottom: 6px; }
+.fiche .etoiles { color: #b07800; letter-spacing: .1em; }
+.fiche p { margin: 0; font-size: .9rem; }
+.fiche.top { border-left-color: #f47230; }
+
+.analyse p, .analyse li { font-size: .95rem; }
+.analyse h4 { font-size: 1.05rem; margin-top: .6rem; color: #0b1d3a; }
+.note { font-size: .8rem; color: #666; }
+
+/* Tuiles : texte blanc sur fond coloré */
+.bslib-value-box, .bslib-value-box .value-box-title, .bslib-value-box .value-box-value,
+.bslib-value-box .value-box-showcase { color: #ffffff !important; }
+.bslib-value-box .value-box-showcase { opacity: .85; }
+.fiche .etoiles { font-size: .85rem; }
+.fiches { align-items: start; }
+.fiche { display: block !important; height: auto !important; }
+.fiche > * { flex: none !important; }
+.fiches { grid-auto-rows: min-content; align-content: start; height: auto !important; }
+.fiche.urgent { border-left-color: #ec4647; }
+.fiche .alerte { color: #c0272d; font-weight: 600; }

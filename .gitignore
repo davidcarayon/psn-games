@@ -1,0 +1,6 @@
+*.json
+jeux-psn.md
+__pycache__/
+profil-joueur.html
+profil-joueur_files/
+.quarto/
